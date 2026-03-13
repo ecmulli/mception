@@ -1,0 +1,53 @@
+{
+  "name": "mception",
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Pluggable data MCP server framework — route questions, proxy MCPs, self-learn, and analyze with guardrails",
+  "bin": {
+    "mception": "./build/cli/index.js"
+  },
+  "exports": {
+    ".": "./build/index.js",
+    "./plugins": "./build/core/plugin-types.js",
+    "./http": "./build/http.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "start:stdio": "node build/index.js",
+    "start:http": "node build/http.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "data",
+    "agent",
+    "clickhouse",
+    "analytics",
+    "routing",
+    "proxy"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@clickhouse/client": "^1.8.0",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "dotenv": "^17.3.1",
+    "express": "^4.21.0",
+    "glob": "^11.0.0",
+    "js-yaml": "^4.1.0",
+    "simple-git": "^3.27.0",
+    "zod": "^3.24.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/js-yaml": "^4.0.9",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^3.0.0"
+  }
+}

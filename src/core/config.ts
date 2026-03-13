@@ -1,0 +1,184 @@
+import "dotenv/config";
+import fs from "node:fs";
+import path from "node:path";
+import yaml from "js-yaml";
+
+// ---------------------------------------------------------------------------
+// Config types
+// ---------------------------------------------------------------------------
+
+export interface PluginConfigEntry {
+  /** npm package name or local path (for installed plugins) */
+  package?: string;
+  /** Plugin name (for inline remote-mcp or custom plugins) */
+  name?: string;
+  /** Plugin type (required for inline plugins, inferred for packages) */
+  type?: "remote-mcp";
+  /** Remote MCP URL (for inline remote-mcp) */
+  url?: string;
+  /** Tool prefix (for inline remote-mcp) */
+  toolPrefix?: string;
+  /** Auth headers (for inline remote-mcp) */
+  headers?: Record<string, string>;
+  /** Refresh interval in ms (for inline remote-mcp) */
+  refreshIntervalMs?: number;
+  /** Routing keywords (for inline remote-mcp) */
+  routingKeywords?: string[];
+  /** Plugin-specific config values */
+  config?: Record<string, unknown>;
+}
+
+export interface MceptionConfig {
+  /** Project name */
+  name: string;
+  /** Transport mode */
+  transport: "stdio" | "http";
+  /** HTTP server options */
+  http: {
+    port: number;
+  };
+  /** Learning system config */
+  learning: {
+    enabled: boolean;
+    storagePath: string;
+  };
+  /** Analysis guardrails config */
+  analysis: {
+    smallNThreshold: number;
+    nullColumnWarning: boolean;
+    asymmetricWindowWarning: boolean;
+  };
+  /** Installed plugins */
+  plugins: PluginConfigEntry[];
+}
+
+// ---------------------------------------------------------------------------
+// Config loading
+// ---------------------------------------------------------------------------
+
+const DEFAULT_CONFIG: MceptionConfig = {
+  name: "mception",
+  transport: "stdio",
+  http: { port: 3000 },
+  learning: {
+    enabled: true,
+    storagePath: "./data/learning",
+  },
+  analysis: {
+    smallNThreshold: 30,
+    nullColumnWarning: true,
+    asymmetricWindowWarning: true,
+  },
+  plugins: [],
+};
+
+/**
+ * Load config from mception.config.yml (or mception.config.yaml).
+ * Falls back to defaults if no config file exists.
+ * Supports ${ENV_VAR} substitution in string values.
+ */
+export function loadConfig(configPath?: string): MceptionConfig {
+  const resolvedPath = configPath || findConfigFile();
+
+  if (!resolvedPath || !fs.existsSync(resolvedPath)) {
+    console.error(
+      "No mception.config.yml found — using defaults (no plugins configured)."
+    );
+    return applyEnvOverrides({ ...DEFAULT_CONFIG });
+  }
+
+  console.error(`Loading config from ${resolvedPath}`);
+  const raw = fs.readFileSync(resolvedPath, "utf8");
+  const substituted = substituteEnvVars(raw);
+  const parsed = yaml.load(substituted) as Record<string, unknown>;
+
+  const config: MceptionConfig = {
+    name: (parsed.name as string) || DEFAULT_CONFIG.name,
+    transport:
+      (parsed.transport as MceptionConfig["transport"]) ||
+      DEFAULT_CONFIG.transport,
+    http: {
+      port:
+        (parsed.http as Record<string, unknown>)?.port as number ??
+        DEFAULT_CONFIG.http.port,
+    },
+    learning: {
+      enabled:
+        (parsed.learning as Record<string, unknown>)?.enabled as boolean ??
+        DEFAULT_CONFIG.learning.enabled,
+      storagePath:
+        ((parsed.learning as Record<string, unknown>)?.storagePath as string) ||
+        DEFAULT_CONFIG.learning.storagePath,
+    },
+    analysis: {
+      smallNThreshold:
+        (parsed.analysis as Record<string, unknown>)?.smallNThreshold as number ??
+        DEFAULT_CONFIG.analysis.smallNThreshold,
+      nullColumnWarning:
+        (parsed.analysis as Record<string, unknown>)?.nullColumnWarning as boolean ??
+        DEFAULT_CONFIG.analysis.nullColumnWarning,
+      asymmetricWindowWarning:
+        (parsed.analysis as Record<string, unknown>)?.asymmetricWindowWarning as boolean ??
+        DEFAULT_CONFIG.analysis.asymmetricWindowWarning,
+    },
+    plugins: Array.isArray(parsed.plugins)
+      ? (parsed.plugins as PluginConfigEntry[])
+      : [],
+  };
+
+  return applyEnvOverrides(config);
+}
+
+/**
+ * Find the config file in the current directory.
+ */
+function findConfigFile(): string | null {
+  const candidates = [
+    "mception.config.yml",
+    "mception.config.yaml",
+  ];
+
+  for (const name of candidates) {
+    const p = path.resolve(name);
+    if (fs.existsSync(p)) return p;
+  }
+
+  return null;
+}
+
+/**
+ * Substitute ${ENV_VAR} patterns in a string with environment variable values.
+ * Unresolved variables become empty strings.
+ */
+function substituteEnvVars(text: string): string {
+  return text.replace(/\$\{([^}]+)\}/g, (_match, varName: string) => {
+    const value = process.env[varName.trim()];
+    if (value === undefined) {
+      console.error(
+        `Warning: Environment variable ${varName.trim()} is not set (referenced in config)`
+      );
+      return "";
+    }
+    return value;
+  });
+}
+
+/**
+ * Apply top-level environment variable overrides.
+ * These take precedence over config file values.
+ */
+function applyEnvOverrides(config: MceptionConfig): MceptionConfig {
+  if (process.env.TRANSPORT) {
+    config.transport = process.env.TRANSPORT as MceptionConfig["transport"];
+  }
+  if (process.env.HTTP_PORT) {
+    config.http.port = parseInt(process.env.HTTP_PORT, 10);
+  }
+  if (process.env.LEARNING_ENABLED !== undefined) {
+    config.learning.enabled = process.env.LEARNING_ENABLED !== "false";
+  }
+  if (process.env.LEARNING_STORAGE_PATH) {
+    config.learning.storagePath = process.env.LEARNING_STORAGE_PATH;
+  }
+  return config;
+}
