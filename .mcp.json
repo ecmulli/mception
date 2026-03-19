@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "agency-klaviyo-hub": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "/home/evan/mception/build/index.js"
+      ],
+      "env": {
+        "WHAT_WE_MAKE_KLAVIYO_KEY": "pk_f8702d01f0b4598118e8d576ffdbd01daa",
+        "LASHBOX_KLAVIYO_KEY": "pk_ea7d4c19a9080e543f20a55195401c566c"
+      }
+    }
+  }
+}

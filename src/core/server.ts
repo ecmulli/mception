@@ -56,10 +56,24 @@ export async function initResources(
   const pluginLoader = new PluginLoader(config, learningStore);
   await pluginLoader.loadAll();
 
-  // 3. Build context from metadata providers
+  // 3. Build context from metadata providers + proxy routing hints
   const context = new ContextLoader();
   const metadata = await pluginLoader.collectMetadata();
   context.addMetadata(metadata);
+
+  // Inject routing hints from inline remote/local MCP proxies
+  const proxyHints = pluginLoader.getProxyRoutingHints();
+  if (proxyHints.length > 0) {
+    context.addMetadata({
+      datasets: [],
+      glossary: [],
+      routingHints: proxyHints,
+      examples: [],
+    });
+    console.error(
+      `Proxy routing hints injected: ${proxyHints.map((h) => h.source).join(", ")}`
+    );
+  }
 
   if (learningStore) {
     context.setLearningStore(learningStore);
@@ -96,8 +110,12 @@ export function createMcpServer(resources: SharedResources): McpServer {
 
   // Register framework-level tools
   const dataSources = resources.pluginLoader.getDataSources();
+  const proxySourceNames = resources.pluginLoader
+    .getProxyRoutingHints()
+    .map((h) => h.source)
+    .filter((s): s is string => !!s);
 
-  registerRouteQuestionTool(server, resources.context, dataSources);
+  registerRouteQuestionTool(server, resources.context, dataSources, proxySourceNames);
   registerListDatasetsTool(server, resources.context);
   registerDescribeDatasetTool(server, resources.context, dataSources);
   registerGetGlossaryTool(server, resources.context);
