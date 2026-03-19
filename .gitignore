@@ -4,3 +4,4 @@ build/
 data/
 *.tgz
 .DS_Store
+.mcp.json
