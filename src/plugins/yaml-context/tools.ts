@@ -375,4 +375,86 @@ export function registerYamlContextTools(
       });
     }
   );
+
+  // --- show_context ---
+  server.registerTool(
+    "show_context",
+    {
+      title: "Show Context",
+      description:
+        "Display the full knowledge base — all saved glossary terms, routing hints, and examples. " +
+        "Use this to review what has been learned and persisted across sessions. " +
+        "Optionally filter by section.",
+      inputSchema: {
+        section: z
+          .enum(["all", "glossary", "routing", "examples"])
+          .optional()
+          .default("all")
+          .describe("Which section to display (default: all)"),
+      },
+    },
+    async ({ section }) => {
+      const parts: string[] = [];
+
+      if (section === "all" || section === "glossary") {
+        const glossary = readYamlArray<GlossaryEntry>(glossaryPath, "terms");
+        parts.push(`## Glossary (${glossary.length} terms)\n`);
+        if (glossary.length === 0) {
+          parts.push("_No glossary terms saved yet._\n");
+        } else {
+          for (const entry of glossary) {
+            let line = `**${entry.term}**: ${entry.definition}`;
+            if (entry.aliases?.length > 0) {
+              line += ` _(aliases: ${entry.aliases.join(", ")})_`;
+            }
+            if (entry.relatedModels?.length > 0) {
+              line += ` [models: ${entry.relatedModels.join(", ")}]`;
+            }
+            parts.push(line);
+          }
+          parts.push("");
+        }
+      }
+
+      if (section === "all" || section === "routing") {
+        const hints = readYamlArray<RoutingHint>(hintsPath, "hints");
+        parts.push(`## Routing Hints (${hints.length} rules)\n`);
+        if (hints.length === 0) {
+          parts.push("_No routing hints saved yet._\n");
+        } else {
+          for (const hint of hints) {
+            let line = `**[${hint.keywords.join(", ")}]**`;
+            if (hint.source) line += ` → ${hint.source}`;
+            if (hint.recommendedTools?.length) {
+              line += ` | tools: ${hint.recommendedTools.join(", ")}`;
+            }
+            if (hint.notes) line += `\n  _${hint.notes}_`;
+            parts.push(line);
+          }
+          parts.push("");
+        }
+      }
+
+      if (section === "all" || section === "examples") {
+        const examples = readYamlArray<ExampleQuery>(examplesPath, "examples");
+        parts.push(`## Examples (${examples.length} patterns)\n`);
+        if (examples.length === 0) {
+          parts.push("_No examples saved yet._\n");
+        } else {
+          for (const ex of examples) {
+            let line = `**Q:** ${ex.question}`;
+            if (ex.dataset) line += ` [${ex.dataset}]`;
+            if (ex.sql) line += `\n  **A:** \`${ex.sql}\``;
+            if (ex.notes) line += `\n  _${ex.notes}_`;
+            parts.push(line);
+          }
+          parts.push("");
+        }
+      }
+
+      return {
+        content: [{ type: "text" as const, text: parts.join("\n") }],
+      };
+    }
+  );
 }

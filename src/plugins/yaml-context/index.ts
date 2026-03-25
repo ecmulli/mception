@@ -76,7 +76,7 @@ export class YamlContextPlugin implements MetadataProviderPlugin, ToolPackPlugin
 
   registerTools(server: McpServer, ctx: ToolRegistrationContext): void {
     registerYamlContextTools(server, ctx.contextLoader, this.contextDir);
-    console.error("yaml-context tools registered: add_glossary_term, add_routing_hint, add_example, clean_context");
+    console.error("yaml-context tools registered: add_glossary_term, add_routing_hint, add_example, clean_context, show_context");
   }
 
   async shutdown(): Promise<void> {
