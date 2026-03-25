@@ -146,9 +146,19 @@ function findConfigFile(): string | null {
     "mception.config.yaml",
   ];
 
-  for (const name of candidates) {
-    const p = path.resolve(name);
-    if (fs.existsSync(p)) return p;
+  // Search in multiple locations:
+  // 1. Current working directory
+  // 2. Project root (relative to build/core/config.js → ../../)
+  const searchDirs = [
+    process.cwd(),
+    path.resolve(import.meta.dirname, "..", ".."),
+  ];
+
+  for (const dir of searchDirs) {
+    for (const name of candidates) {
+      const p = path.resolve(dir, name);
+      if (fs.existsSync(p)) return p;
+    }
   }
 
   return null;

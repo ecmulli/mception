@@ -110,12 +110,13 @@ export function createMcpServer(resources: SharedResources): McpServer {
 
   // Register framework-level tools
   const dataSources = resources.pluginLoader.getDataSources();
-  const proxySourceNames = resources.pluginLoader
-    .getProxyRoutingHints()
+  const proxyHints = resources.pluginLoader.getProxyRoutingHints();
+  const proxySourceNames = proxyHints
     .map((h) => h.source)
     .filter((s): s is string => !!s);
+  const allProxiedToolNames = proxyHints.flatMap((h) => h.recommendedTools ?? []);
 
-  registerRouteQuestionTool(server, resources.context, dataSources, proxySourceNames);
+  registerRouteQuestionTool(server, resources.context, dataSources, proxySourceNames, allProxiedToolNames);
   registerListDatasetsTool(server, resources.context);
   registerDescribeDatasetTool(server, resources.context, dataSources);
   registerGetGlossaryTool(server, resources.context);

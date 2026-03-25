@@ -184,7 +184,8 @@ export function registerRouteQuestionTool(
   server: McpServer,
   context: ContextLoader,
   dataSources: DataSourcePlugin[],
-  additionalSources: string[] = []
+  additionalSources: string[] = [],
+  allProxiedToolNames: string[] = []
 ): void {
   const availableSources = [
     ...dataSources.map((ds) => ds.sourceId),
@@ -199,6 +200,8 @@ export function registerRouteQuestionTool(
         "Determine which data source to use for a question. Call this FIRST before any data queries. " +
         "Returns which data source and tools to use. " +
         "If the question is ambiguous, returns clarifying questions to ask the user. " +
+        `Available sources: ${availableSources.join(", ") || "none"}. ` +
+        `Available proxied tools: ${allProxiedToolNames.length} tools from sub-MCP servers. ` +
         "TIP: Call recall_learnings after routing to check for known patterns or gotchas.\n\n" +
         "ANALYTICAL GUARDRAILS — Apply these when interpreting the question:\n" +
         "1. CAUSATION vs CORRELATION: If the question implies causation ('impact', 'caused', 'led to'), flag that the data supports correlation only.\n" +
@@ -218,6 +221,16 @@ export function registerRouteQuestionTool(
       const allHints = [...hints, ...learnedHints];
 
       const result = routeQuestion(question, allHints, availableSources);
+
+      // If routing found no tools but we have proxied tools, inject them
+      if (result.recommendedTools.length === 0 && allProxiedToolNames.length > 0) {
+        result.recommendedTools = allProxiedToolNames;
+        if (result.confidence === "low" && result.reasoning.includes("No specific routing hints")) {
+          result.reasoning =
+            `No exact keyword match, but proxied tools are available. ` +
+            `Try the tools listed below to answer this question.`;
+        }
+      }
 
       const sections: string[] = [];
 
