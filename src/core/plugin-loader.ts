@@ -29,6 +29,15 @@ import type { ContextLoader } from "./context-loader.js";
 import type { RoutingHint } from "./types.js";
 
 // ---------------------------------------------------------------------------
+// Built-in plugin registry
+// ---------------------------------------------------------------------------
+
+const BUILTIN_PLUGINS: Record<string, () => Promise<{ default: unknown }>> = {
+  "@mception/yaml-context": () =>
+    import("../plugins/yaml-context/index.js"),
+};
+
+// ---------------------------------------------------------------------------
 // Loaded plugin wrapper
 // ---------------------------------------------------------------------------
 
@@ -248,8 +257,10 @@ export class PluginLoader {
     console.error(`Loading plugin: ${pkgName}`);
 
     try {
-      // Dynamic import — works for npm packages and local paths
-      const mod = await import(pkgName);
+      // Check built-in registry first, then fall back to dynamic import
+      const mod = BUILTIN_PLUGINS[pkgName]
+        ? await BUILTIN_PLUGINS[pkgName]()
+        : await import(pkgName);
 
       // Plugin must export a default function or class
       const factory = mod.default ?? mod.createPlugin;
