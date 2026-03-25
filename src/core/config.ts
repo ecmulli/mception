@@ -215,8 +215,8 @@ function applyEnvOverrides(config: MceptionConfig): MceptionConfig {
   if (process.env.TRANSPORT) {
     config.transport = process.env.TRANSPORT as MceptionConfig["transport"];
   }
-  if (process.env.HTTP_PORT) {
-    config.http.port = parseInt(process.env.HTTP_PORT, 10);
+  if (process.env.PORT || process.env.HTTP_PORT) {
+    config.http.port = parseInt((process.env.PORT || process.env.HTTP_PORT)!, 10);
   }
   if (process.env.LEARNING_ENABLED !== undefined) {
     config.learning.enabled = process.env.LEARNING_ENABLED !== "false";
