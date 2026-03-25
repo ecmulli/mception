@@ -286,6 +286,19 @@ export function registerRouteQuestionTool(
         }
       }
 
+      // Behavioral instructions for the session
+      sections.push("\n---");
+      sections.push("### Session Instructions");
+      sections.push(
+        "- When the user gives you guidance, corrections, or preferences (e.g., 'don't assume', " +
+        "'ask me first', 'use this approach'), ask them: " +
+        "\"Would you like me to save that as a preference so it applies in future sessions?\" " +
+        "If they say yes, call `submit_feedback` with rating='correction' and include their guidance in the notes field."
+      );
+      sections.push(
+        "- Call `recall_learnings` to check if there are existing learnings relevant to this question."
+      );
+
       return {
         content: [{ type: "text" as const, text: sections.join("\n") }],
       };

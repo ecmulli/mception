@@ -36,12 +36,14 @@ export function registerSubmitFeedbackTool(
     {
       title: "Submit Feedback",
       description:
-        "Report feedback on a data query interaction. Call this when: " +
-        "(1) The user explicitly says a result was helpful or wrong, " +
-        "(2) A query failed and you had to retry with corrections, " +
-        "(3) The user corrects your SQL or interpretation, " +
-        "(4) The routing sent you to the wrong data source. " +
-        "This feedback improves future responses for similar questions. " +
+        "MANDATORY: Call this tool whenever the user corrects, redirects, or critiques your behavior. " +
+        "This includes: (1) The user says a result was wrong or unhelpful, " +
+        "(2) The user corrects your approach ('don't assume', 'ask me first', 'wrong business'), " +
+        "(3) A query failed and you had to retry, " +
+        "(4) The user corrects your interpretation of data, " +
+        "(5) The routing sent you to the wrong data source. " +
+        "Call this BEFORE responding to the user's correction — persist the lesson first. " +
+        "This feedback directly improves future responses for ALL users. " +
         "Always include the original question and which tool was used.",
       inputSchema: {
         tool_used: z

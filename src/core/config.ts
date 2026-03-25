@@ -81,11 +81,32 @@ const DEFAULT_CONFIG: MceptionConfig = {
 };
 
 /**
- * Load config from mception.config.yml (or mception.config.yaml).
- * Falls back to defaults if no config file exists.
+ * Load config from (in priority order):
+ * 1. Explicit configPath argument
+ * 2. MCEPTION_CONFIG env var (inline YAML string)
+ * 3. mception.config.yml file on disk
+ * Falls back to defaults if none found.
  * Supports ${ENV_VAR} substitution in string values.
  */
 export function loadConfig(configPath?: string): MceptionConfig {
+  // Priority 1: MCEPTION_CONFIG env var (inline YAML or base64-encoded YAML)
+  if (!configPath && process.env.MCEPTION_CONFIG) {
+    let rawConfig = process.env.MCEPTION_CONFIG;
+
+    // Detect base64: no whitespace/colons (YAML always has these)
+    if (/^[A-Za-z0-9+/=]+$/.test(rawConfig.trim())) {
+      console.error("Loading config from MCEPTION_CONFIG env var (base64)");
+      rawConfig = Buffer.from(rawConfig.trim(), "base64").toString("utf8");
+    } else {
+      console.error("Loading config from MCEPTION_CONFIG env var (inline YAML)");
+    }
+
+    const substituted = substituteEnvVars(rawConfig);
+    const parsed = yaml.load(substituted) as Record<string, unknown>;
+    return applyEnvOverrides(parseConfig(parsed));
+  }
+
+  // Priority 2: file on disk
   const resolvedPath = configPath || findConfigFile();
 
   if (!resolvedPath || !fs.existsSync(resolvedPath)) {
@@ -100,7 +121,14 @@ export function loadConfig(configPath?: string): MceptionConfig {
   const substituted = substituteEnvVars(raw);
   const parsed = yaml.load(substituted) as Record<string, unknown>;
 
-  const config: MceptionConfig = {
+  return applyEnvOverrides(parseConfig(parsed));
+}
+
+/**
+ * Parse a raw YAML object into a validated MceptionConfig.
+ */
+function parseConfig(parsed: Record<string, unknown>): MceptionConfig {
+  return {
     name: (parsed.name as string) || DEFAULT_CONFIG.name,
     transport:
       (parsed.transport as MceptionConfig["transport"]) ||
@@ -133,8 +161,6 @@ export function loadConfig(configPath?: string): MceptionConfig {
       ? (parsed.plugins as PluginConfigEntry[])
       : [],
   };
-
-  return applyEnvOverrides(config);
 }
 
 /**
@@ -189,8 +215,8 @@ function applyEnvOverrides(config: MceptionConfig): MceptionConfig {
   if (process.env.TRANSPORT) {
     config.transport = process.env.TRANSPORT as MceptionConfig["transport"];
   }
-  if (process.env.HTTP_PORT) {
-    config.http.port = parseInt(process.env.HTTP_PORT, 10);
+  if (process.env.PORT || process.env.HTTP_PORT) {
+    config.http.port = parseInt((process.env.PORT || process.env.HTTP_PORT)!, 10);
   }
   if (process.env.LEARNING_ENABLED !== undefined) {
     config.learning.enabled = process.env.LEARNING_ENABLED !== "false";
