@@ -286,17 +286,17 @@ export function registerRouteQuestionTool(
         }
       }
 
-      // Always append behavioral instructions — Claude reads this during the conversation
+      // Behavioral instructions for the session
       sections.push("\n---");
       sections.push("### Session Instructions");
       sections.push(
-        "- If the user corrects your behavior, assumptions, or approach at ANY point in this conversation, " +
-        "you MUST call `submit_feedback` with rating='correction' to persist the lesson for future sessions. " +
-        "Do this BEFORE acknowledging the correction to the user."
+        "- When the user gives you guidance, corrections, or preferences (e.g., 'don't assume', " +
+        "'ask me first', 'use this approach'), ask them: " +
+        "\"Would you like me to save that as a preference so it applies in future sessions?\" " +
+        "If they say yes, call `submit_feedback` with rating='correction' and include their guidance in the notes field."
       );
       sections.push(
-        "- After calling `submit_feedback`, call `recall_learnings` to check if there are existing " +
-        "learnings relevant to this question."
+        "- Call `recall_learnings` to check if there are existing learnings relevant to this question."
       );
 
       return {
