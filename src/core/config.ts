@@ -89,10 +89,19 @@ const DEFAULT_CONFIG: MceptionConfig = {
  * Supports ${ENV_VAR} substitution in string values.
  */
 export function loadConfig(configPath?: string): MceptionConfig {
-  // Priority 1: MCEPTION_CONFIG env var (inline YAML — for Railway/Docker)
+  // Priority 1: MCEPTION_CONFIG env var (inline YAML or base64-encoded YAML)
   if (!configPath && process.env.MCEPTION_CONFIG) {
-    console.error("Loading config from MCEPTION_CONFIG env var");
-    const substituted = substituteEnvVars(process.env.MCEPTION_CONFIG);
+    let rawConfig = process.env.MCEPTION_CONFIG;
+
+    // Detect base64: no whitespace/colons (YAML always has these)
+    if (/^[A-Za-z0-9+/=]+$/.test(rawConfig.trim())) {
+      console.error("Loading config from MCEPTION_CONFIG env var (base64)");
+      rawConfig = Buffer.from(rawConfig.trim(), "base64").toString("utf8");
+    } else {
+      console.error("Loading config from MCEPTION_CONFIG env var (inline YAML)");
+    }
+
+    const substituted = substituteEnvVars(rawConfig);
     const parsed = yaml.load(substituted) as Record<string, unknown>;
     return applyEnvOverrides(parseConfig(parsed));
   }
