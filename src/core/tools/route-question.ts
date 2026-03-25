@@ -286,6 +286,19 @@ export function registerRouteQuestionTool(
         }
       }
 
+      // Always append behavioral instructions — Claude reads this during the conversation
+      sections.push("\n---");
+      sections.push("### Session Instructions");
+      sections.push(
+        "- If the user corrects your behavior, assumptions, or approach at ANY point in this conversation, " +
+        "you MUST call `submit_feedback` with rating='correction' to persist the lesson for future sessions. " +
+        "Do this BEFORE acknowledging the correction to the user."
+      );
+      sections.push(
+        "- After calling `submit_feedback`, call `recall_learnings` to check if there are existing " +
+        "learnings relevant to this question."
+      );
+
       return {
         content: [{ type: "text" as const, text: sections.join("\n") }],
       };
