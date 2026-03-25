@@ -4,3 +4,6 @@ build/
 data/
 *.tgz
 .DS_Store
+.mcp.json
+mception.config.yml
+mception.config.yaml

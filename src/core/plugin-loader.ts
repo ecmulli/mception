@@ -17,7 +17,8 @@ import {
   isToolPackPlugin,
 } from "./plugin-types.js";
 import type { DataSourcePlugin } from "./plugin-types.js";
-import { RemoteMcpProxy } from "./remote-mcp-proxy.js";
+import { RemoteMcpProxy, type McpProxyBase } from "./remote-mcp-proxy.js";
+import { LocalMcpProxy } from "./local-mcp-proxy.js";
 import {
   registerRemoteProxyTools,
   handleToolRefresh,
@@ -25,6 +26,7 @@ import {
 } from "./remote-proxy-tools.js";
 import type { LearningStore } from "./learning/store.js";
 import type { ContextLoader } from "./context-loader.js";
+import type { RoutingHint } from "./types.js";
 
 // ---------------------------------------------------------------------------
 // Loaded plugin wrapper
@@ -38,7 +40,7 @@ export interface LoadedPlugin {
 
 export interface LoadedRemoteMcp {
   entry: PluginConfigEntry;
-  proxy: RemoteMcpProxy;
+  proxy: McpProxyBase;
   registrations: ToolRegistration[];
 }
 
@@ -163,15 +165,17 @@ export class PluginLoader {
   getRemoteMcpConfigs(): RemoteMcpPluginConfig[] {
     const configs: RemoteMcpPluginConfig[] = [];
 
-    // From inline remote MCPs
+    // From inline remote MCPs (HTTP only — stdio proxies don't have a URL)
     for (const remote of this.inlineRemoteMcps) {
-      configs.push({
-        url: remote.entry.url!,
-        toolPrefix: remote.entry.toolPrefix!,
-        headers: remote.entry.headers,
-        refreshIntervalMs: remote.entry.refreshIntervalMs,
-        routingKeywords: remote.entry.routingKeywords,
-      });
+      if (remote.entry.url) {
+        configs.push({
+          url: remote.entry.url,
+          toolPrefix: remote.entry.toolPrefix!,
+          headers: remote.entry.headers,
+          refreshIntervalMs: remote.entry.refreshIntervalMs,
+          routingKeywords: remote.entry.routingKeywords,
+        });
+      }
     }
 
     // From plugin-based remote MCPs
@@ -304,43 +308,96 @@ export class PluginLoader {
   // Private: load an inline remote MCP
   // -------------------------------------------------------------------------
 
+  /**
+   * Get routing hints from all inline remote/local MCP proxies.
+   * Each proxy with routingKeywords in its config contributes hints.
+   */
+  getProxyRoutingHints(): RoutingHint[] {
+    const hints: RoutingHint[] = [];
+
+    for (const remote of this.inlineRemoteMcps) {
+      const keywords = remote.entry.routingKeywords;
+      if (!keywords || keywords.length === 0) continue;
+
+      const toolNames = remote.proxy
+        .getTools()
+        .map((t) => t.prefixedName);
+
+      hints.push({
+        keywords,
+        recommendedDatasets: [],
+        recommendedTools: toolNames,
+        notes: `Proxied MCP: ${remote.entry.name || "unnamed"}`,
+        source: remote.entry.name || remote.proxy.name,
+      });
+    }
+
+    return hints;
+  }
+
   private async loadInlineRemoteMcp(
     entry: PluginConfigEntry
   ): Promise<void> {
     const name = entry.name || "unnamed-remote-mcp";
-    const url = entry.url;
+    const transport = entry.transport || "http";
     const toolPrefix = entry.toolPrefix || "";
 
-    if (!url) {
+    let proxy: McpProxyBase;
+
+    if (transport === "stdio") {
+      // Local stdio MCP — spawn a child process
+      if (!entry.command) {
+        console.error(
+          `Warning: Inline stdio MCP "${name}" has no command — skipping.`
+        );
+        return;
+      }
+
       console.error(
-        `Warning: Inline remote MCP "${name}" has no URL — skipping.`
+        `Spawning local MCP: ${name} (${entry.command} ${(entry.args ?? []).join(" ")})`
       );
-      return;
+
+      proxy = new LocalMcpProxy({
+        name,
+        command: entry.command,
+        args: entry.args,
+        env: entry.env,
+        toolPrefix,
+        refreshIntervalMs: entry.refreshIntervalMs,
+      });
+    } else {
+      // Remote HTTP/SSE MCP
+      if (!entry.url) {
+        console.error(
+          `Warning: Inline remote MCP "${name}" has no URL — skipping.`
+        );
+        return;
+      }
+
+      console.error(`Connecting to remote MCP: ${name} (${entry.url})`);
+
+      proxy = new RemoteMcpProxy({
+        name,
+        url: entry.url,
+        headers: entry.headers,
+        toolPrefix,
+        refreshIntervalMs: entry.refreshIntervalMs,
+      });
     }
-
-    console.error(`Connecting to remote MCP: ${name} (${url})`);
-
-    const proxy = new RemoteMcpProxy({
-      name,
-      url,
-      headers: entry.headers,
-      toolPrefix,
-      refreshIntervalMs: entry.refreshIntervalMs,
-    });
 
     try {
       await proxy.connect();
       const tools = proxy.getTools();
       console.error(
-        `Remote MCP "${name}" connected — discovered ${tools.length} tool(s): ${tools.map((t) => t.prefixedName).join(", ") || "(none)"}`
+        `MCP "${name}" connected — discovered ${tools.length} tool(s): ${tools.map((t) => t.prefixedName).join(", ") || "(none)"}`
       );
       this.inlineRemoteMcps.push({ entry, proxy, registrations: [] });
     } catch (err) {
       console.error(
-        `Remote MCP "${name}" connection failed: ${err instanceof Error ? err.message : err}`
+        `MCP "${name}" connection failed: ${err instanceof Error ? err.message : err}`
       );
       console.error(
-        `Remote MCP "${name}" tools will NOT be available this session.`
+        `MCP "${name}" tools will NOT be available this session.`
       );
     }
   }

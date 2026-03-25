@@ -82,17 +82,28 @@ function buildSingleSourceResult(matched: ScoredHint[]): RouteResult {
   const allDatasets = [
     ...new Set(matched.flatMap((m) => m.hint.recommendedDatasets)),
   ];
+  const allTools = [
+    ...new Set(matched.flatMap((m) => m.hint.recommendedTools ?? [])),
+  ];
   const topKeywords = [
     ...new Set(matched.flatMap((m) => m.matchedKeywords)),
   ];
   const totalMatches = matched.reduce((sum, m) => sum + m.matchCount, 0);
 
+  const hasTools = allTools.length > 0;
+  const hasDatasets = allDatasets.length > 0;
+  const nextSteps = hasTools
+    ? `Use the ${source} tools: ${allTools.slice(0, 5).join(", ")}${allTools.length > 5 ? ", ..." : ""}`
+    : hasDatasets
+      ? `Use list_datasets → describe_dataset → query.`
+      : `Explore available tools for "${source}".`;
+
   return {
     source,
     confidence: totalMatches >= 3 ? "high" : totalMatches >= 1 ? "medium" : "low",
-    reasoning: `This question is about ${topKeywords.join(", ")} — data in the "${source}" source. Use list_datasets → describe_dataset → query.`,
+    reasoning: `This question is about ${topKeywords.join(", ")} — route to "${source}". ${nextSteps}`,
     recommendedDatasets: allDatasets,
-    recommendedTools: [],
+    recommendedTools: allTools,
     matchedHints: matched.map((m) => ({
       keywords: m.matchedKeywords,
       source: m.source,
@@ -112,27 +123,32 @@ function buildAmbiguousResult(matched: ScoredHint[]): RouteResult {
   const allDatasets = [
     ...new Set(matched.flatMap((m) => m.hint.recommendedDatasets)),
   ];
+  const allTools = [
+    ...new Set(matched.flatMap((m) => m.hint.recommendedTools ?? [])),
+  ];
 
   const sourceNames = [...sourceGroups.keys()];
   const clarifyingQuestions = [
-    `This question could be answered by multiple data sources (${sourceNames.join(", ")}). Which one should I use?`,
+    `This question could be answered by multiple sources (${sourceNames.join(", ")}). Which one should I use?`,
   ];
 
   for (const [source, hints] of sourceGroups) {
     const datasets = [...new Set(hints.flatMap((h) => h.hint.recommendedDatasets))];
-    if (datasets.length > 0) {
-      clarifyingQuestions.push(
-        `For "${source}": ${datasets.join(", ")}`
-      );
+    const tools = [...new Set(hints.flatMap((h) => h.hint.recommendedTools ?? []))];
+    const details: string[] = [];
+    if (datasets.length > 0) details.push(`datasets: ${datasets.join(", ")}`);
+    if (tools.length > 0) details.push(`tools: ${tools.slice(0, 5).join(", ")}${tools.length > 5 ? ", ..." : ""}`);
+    if (details.length > 0) {
+      clarifyingQuestions.push(`For "${source}": ${details.join("; ")}`);
     }
   }
 
   return {
     source: "ambiguous",
     confidence: "low",
-    reasoning: `This question could be answered by multiple data sources: ${sourceNames.join(", ")}. Please clarify.`,
+    reasoning: `This question could be answered by multiple sources: ${sourceNames.join(", ")}. Please clarify.`,
     recommendedDatasets: allDatasets,
-    recommendedTools: [],
+    recommendedTools: allTools,
     clarifyingQuestions,
     matchedHints: matched.map((m) => ({
       keywords: m.matchedKeywords,
@@ -167,9 +183,14 @@ export function detectCausalFraming(question: string): boolean {
 export function registerRouteQuestionTool(
   server: McpServer,
   context: ContextLoader,
-  dataSources: DataSourcePlugin[]
+  dataSources: DataSourcePlugin[],
+  additionalSources: string[] = [],
+  allProxiedToolNames: string[] = []
 ): void {
-  const availableSources = dataSources.map((ds) => ds.sourceId);
+  const availableSources = [
+    ...dataSources.map((ds) => ds.sourceId),
+    ...additionalSources,
+  ];
 
   server.registerTool(
     "route_question",
@@ -179,6 +200,8 @@ export function registerRouteQuestionTool(
         "Determine which data source to use for a question. Call this FIRST before any data queries. " +
         "Returns which data source and tools to use. " +
         "If the question is ambiguous, returns clarifying questions to ask the user. " +
+        `Available sources: ${availableSources.join(", ") || "none"}. ` +
+        `Available proxied tools: ${allProxiedToolNames.length} tools from sub-MCP servers. ` +
         "TIP: Call recall_learnings after routing to check for known patterns or gotchas.\n\n" +
         "ANALYTICAL GUARDRAILS — Apply these when interpreting the question:\n" +
         "1. CAUSATION vs CORRELATION: If the question implies causation ('impact', 'caused', 'led to'), flag that the data supports correlation only.\n" +
@@ -198,6 +221,16 @@ export function registerRouteQuestionTool(
       const allHints = [...hints, ...learnedHints];
 
       const result = routeQuestion(question, allHints, availableSources);
+
+      // If routing found no tools but we have proxied tools, inject them
+      if (result.recommendedTools.length === 0 && allProxiedToolNames.length > 0) {
+        result.recommendedTools = allProxiedToolNames;
+        if (result.confidence === "low" && result.reasoning.includes("No specific routing hints")) {
+          result.reasoning =
+            `No exact keyword match, but proxied tools are available. ` +
+            `Try the tools listed below to answer this question.`;
+        }
+      }
 
       const sections: string[] = [];
 

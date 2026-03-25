@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z, type ZodTypeAny } from "zod";
-import type { RemoteMcpProxy, CachedTool } from "./remote-mcp-proxy.js";
+import type { McpProxyBase, CachedTool } from "./remote-mcp-proxy.js";
 
 /**
  * Convert a single JSON Schema property definition to a Zod type.
@@ -73,12 +73,12 @@ export interface ToolRegistration {
 }
 
 /**
- * Register all cached tools from a RemoteMcpProxy onto an McpServer.
+ * Register all cached tools from a McpProxyBase onto an McpServer.
  * Returns ToolRegistration[] (needed for stdio refresh tracking).
  */
 export function registerRemoteProxyTools(
   server: McpServer,
-  proxy: RemoteMcpProxy
+  proxy: McpProxyBase
 ): ToolRegistration[] {
   const tools = proxy.getTools();
   const registrations: ToolRegistration[] = [];
@@ -97,7 +97,7 @@ export function registerRemoteProxyTools(
 
 function registerSingleProxyTool(
   server: McpServer,
-  proxy: RemoteMcpProxy,
+  proxy: McpProxyBase,
   cachedTool: CachedTool
 ): ToolRegistration {
   const { original, prefixedName } = cachedTool;
@@ -140,7 +140,7 @@ function registerSingleProxyTool(
  */
 export function handleToolRefresh(
   server: McpServer,
-  proxy: RemoteMcpProxy,
+  proxy: McpProxyBase,
   currentRegistrations: ToolRegistration[],
   added: string[],
   removed: string[]

@@ -60,8 +60,10 @@ export type DataSource = string;
 export interface RoutingHint {
   keywords: string[];
   recommendedDatasets: string[];
+  /** Recommended prefixed tool names (e.g., ["acme_get_campaigns"]) */
+  recommendedTools?: string[];
   notes?: string;
-  /** Source identifier from a DataSourcePlugin (e.g., "clickhouse", "postgres") */
+  /** Source identifier from a DataSourcePlugin or proxy name */
   source?: DataSource;
 }
 

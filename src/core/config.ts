@@ -14,11 +14,19 @@ export interface PluginConfigEntry {
   name?: string;
   /** Plugin type (required for inline plugins, inferred for packages) */
   type?: "remote-mcp";
-  /** Remote MCP URL (for inline remote-mcp) */
+  /** Transport for remote-mcp: "http" (default) or "stdio" (local process) */
+  transport?: "http" | "stdio";
+  /** Remote MCP URL (for http transport) */
   url?: string;
+  /** Command to spawn (for stdio transport, e.g., "uvx", "npx") */
+  command?: string;
+  /** Command arguments (for stdio transport) */
+  args?: string[];
+  /** Environment variables for spawned process (for stdio transport) */
+  env?: Record<string, string>;
   /** Tool prefix (for inline remote-mcp) */
   toolPrefix?: string;
-  /** Auth headers (for inline remote-mcp) */
+  /** Auth headers (for http transport) */
   headers?: Record<string, string>;
   /** Refresh interval in ms (for inline remote-mcp) */
   refreshIntervalMs?: number;
@@ -138,9 +146,19 @@ function findConfigFile(): string | null {
     "mception.config.yaml",
   ];
 
-  for (const name of candidates) {
-    const p = path.resolve(name);
-    if (fs.existsSync(p)) return p;
+  // Search in multiple locations:
+  // 1. Current working directory
+  // 2. Project root (relative to build/core/config.js → ../../)
+  const searchDirs = [
+    process.cwd(),
+    path.resolve(import.meta.dirname, "..", ".."),
+  ];
+
+  for (const dir of searchDirs) {
+    for (const name of candidates) {
+      const p = path.resolve(dir, name);
+      if (fs.existsSync(p)) return p;
+    }
   }
 
   return null;
