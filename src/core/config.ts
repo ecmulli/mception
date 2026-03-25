@@ -81,11 +81,23 @@ const DEFAULT_CONFIG: MceptionConfig = {
 };
 
 /**
- * Load config from mception.config.yml (or mception.config.yaml).
- * Falls back to defaults if no config file exists.
+ * Load config from (in priority order):
+ * 1. Explicit configPath argument
+ * 2. MCEPTION_CONFIG env var (inline YAML string)
+ * 3. mception.config.yml file on disk
+ * Falls back to defaults if none found.
  * Supports ${ENV_VAR} substitution in string values.
  */
 export function loadConfig(configPath?: string): MceptionConfig {
+  // Priority 1: MCEPTION_CONFIG env var (inline YAML — for Railway/Docker)
+  if (!configPath && process.env.MCEPTION_CONFIG) {
+    console.error("Loading config from MCEPTION_CONFIG env var");
+    const substituted = substituteEnvVars(process.env.MCEPTION_CONFIG);
+    const parsed = yaml.load(substituted) as Record<string, unknown>;
+    return applyEnvOverrides(parseConfig(parsed));
+  }
+
+  // Priority 2: file on disk
   const resolvedPath = configPath || findConfigFile();
 
   if (!resolvedPath || !fs.existsSync(resolvedPath)) {
@@ -100,7 +112,14 @@ export function loadConfig(configPath?: string): MceptionConfig {
   const substituted = substituteEnvVars(raw);
   const parsed = yaml.load(substituted) as Record<string, unknown>;
 
-  const config: MceptionConfig = {
+  return applyEnvOverrides(parseConfig(parsed));
+}
+
+/**
+ * Parse a raw YAML object into a validated MceptionConfig.
+ */
+function parseConfig(parsed: Record<string, unknown>): MceptionConfig {
+  return {
     name: (parsed.name as string) || DEFAULT_CONFIG.name,
     transport:
       (parsed.transport as MceptionConfig["transport"]) ||
@@ -133,8 +152,6 @@ export function loadConfig(configPath?: string): MceptionConfig {
       ? (parsed.plugins as PluginConfigEntry[])
       : [],
   };
-
-  return applyEnvOverrides(config);
 }
 
 /**

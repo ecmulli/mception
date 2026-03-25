@@ -1,0 +1,10 @@
+node_modules
+build
+data
+.env
+.git
+.DS_Store
+*.tgz
+mception.config.yml
+mception.config.yaml
+.mcp.json
