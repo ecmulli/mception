@@ -298,6 +298,11 @@ export function registerRouteQuestionTool(
       sections.push(
         "- Call `recall_learnings` to check if there are existing learnings relevant to this question."
       );
+      sections.push(
+        "- When you discover domain knowledge (terms, brand names, acronyms, or concepts the user explains), " +
+        "offer to save it using `add_glossary_term`. For recurring question patterns, offer `add_routing_hint`. " +
+        "For useful query examples, offer `add_example`. These persist across all future sessions for all users."
+      );
 
       return {
         content: [{ type: "text" as const, text: sections.join("\n") }],
